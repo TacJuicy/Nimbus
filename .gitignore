@@ -1,0 +1,13 @@
+.toolchain/
+.env
+node_modules/
+.next/
+*.tfstate*
+.terraform/
+coverage.out
+*.tsbuildinfo
+*.tfvars
+*.tfplan
+.env.*
+!.env.example
+**/secrets.local.yml

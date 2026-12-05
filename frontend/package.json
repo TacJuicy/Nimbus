@@ -1,0 +1,27 @@
+{
+ "name": "nimbus-dashboard",
+ "version": "0.1.0",
+ "private": true,
+ "scripts": {
+  "dev": "next dev",
+  "build": "next build --webpack",
+  "lint": "eslint .",
+  "start": "next start"
+ },
+ "dependencies": {
+  "next": "16.5.0",
+  "react": "19.3.1",
+  "react-dom": "19.3.1",
+  "recharts": "3.11.3"
+ },
+ "devDependencies": {
+  "@tailwindcss/postcss": "4.1.18",
+  "@types/node": "22.19.7",
+  "@types/react": "19.2.10",
+  "@types/react-dom": "19.2.3",
+  "eslint": "9.39.2",
+  "eslint-config-next": "16.5.0",
+  "tailwindcss": "4.1.18",
+  "typescript": "5.9.3"
+ }
+}

@@ -1,0 +1,930 @@
+apiVersion: "v1"
+kind: "Namespace"
+metadata:
+  name: "nimbus"
+---
+apiVersion: "v1"
+kind: "ConfigMap"
+metadata:
+  name: "nimbus-config"
+  namespace: "nimbus"
+data:
+  NATS_URL: "nats://nats:4222"
+  REDIS_URL: "redis://redis:6379"
+  REGISTRY_ADDR: "registry:9090"
+  WEB_ORIGIN: "http://nimbus.local"
+  SECURE_COOKIES: "false"
+  WORKER_SLOTS: "4"
+  HEARTBEAT_SECONDS: "3"
+  WORKER_TTL_SECONDS: "15"
+  LEASE_SECONDS: "12"
+  ACK_WAIT_SECONDS: "30"
+  SCHEDULING_POLICY: "priority"
+  PRIORITY_AGING_SECONDS: "30"
+  MIN_WORKERS: "1"
+  MAX_WORKERS: "6"
+  TARGET_BACKLOG: "8"
+  HIGH_CPU_PERCENT: "80"
+  SCALING_COOLDOWN_SECONDS: "30"
+---
+apiVersion: "v1"
+kind: "ServiceAccount"
+metadata:
+  name: "autoscaler"
+  namespace: "nimbus"
+---
+apiVersion: "rbac.authorization.k8s.io/v1"
+kind: "Role"
+metadata:
+  name: "worker-scale"
+  namespace: "nimbus"
+rules:
+  - apiGroups:
+      - "apps"
+    resources:
+      - "deployments/scale"
+    resourceNames:
+      - "worker"
+    verbs:
+      - "get"
+      - "update"
+---
+apiVersion: "rbac.authorization.k8s.io/v1"
+kind: "RoleBinding"
+metadata:
+  name: "worker-scale"
+  namespace: "nimbus"
+subjects:
+  - kind: "ServiceAccount"
+    name: "autoscaler"
+roleRef:
+  apiGroup: "rbac.authorization.k8s.io"
+  kind: "Role"
+  name: "worker-scale"
+---
+apiVersion: "v1"
+kind: "PersistentVolumeClaim"
+metadata:
+  name: "postgres"
+  namespace: "nimbus"
+spec:
+  accessModes:
+    - "ReadWriteOnce"
+  resources:
+    requests:
+      storage: "5Gi"
+---
+apiVersion: "v1"
+kind: "PersistentVolumeClaim"
+metadata:
+  name: "nats"
+  namespace: "nimbus"
+spec:
+  accessModes:
+    - "ReadWriteOnce"
+  resources:
+    requests:
+      storage: "2Gi"
+---
+apiVersion: "v1"
+kind: "PersistentVolumeClaim"
+metadata:
+  name: "redis"
+  namespace: "nimbus"
+spec:
+  accessModes:
+    - "ReadWriteOnce"
+  resources:
+    requests:
+      storage: "2Gi"
+---
+apiVersion: "v1"
+kind: "PersistentVolumeClaim"
+metadata:
+  name: "prometheus"
+  namespace: "nimbus"
+spec:
+  accessModes:
+    - "ReadWriteOnce"
+  resources:
+    requests:
+      storage: "2Gi"
+---
+apiVersion: "v1"
+kind: "PersistentVolumeClaim"
+metadata:
+  name: "grafana"
+  namespace: "nimbus"
+spec:
+  accessModes:
+    - "ReadWriteOnce"
+  resources:
+    requests:
+      storage: "2Gi"
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  name: "gateway"
+  namespace: "nimbus"
+spec:
+  selector:
+    app: "gateway"
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  name: "registry"
+  namespace: "nimbus"
+spec:
+  selector:
+    app: "registry"
+  ports:
+    - port: 9090
+      targetPort: 9090
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  name: "frontend"
+  namespace: "nimbus"
+spec:
+  selector:
+    app: "frontend"
+  ports:
+    - port: 3000
+      targetPort: 3000
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  name: "postgres"
+  namespace: "nimbus"
+spec:
+  selector:
+    app: "postgres"
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  name: "nats"
+  namespace: "nimbus"
+spec:
+  selector:
+    app: "nats"
+  ports:
+    - port: 4222
+      targetPort: 4222
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  name: "redis"
+  namespace: "nimbus"
+spec:
+  selector:
+    app: "redis"
+  ports:
+    - port: 6379
+      targetPort: 6379
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  name: "prometheus"
+  namespace: "nimbus"
+spec:
+  selector:
+    app: "prometheus"
+  ports:
+    - port: 9090
+      targetPort: 9090
+---
+apiVersion: "v1"
+kind: "Service"
+metadata:
+  name: "grafana"
+  namespace: "nimbus"
+spec:
+  selector:
+    app: "grafana"
+  ports:
+    - port: 3000
+      targetPort: 3000
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "gateway"
+  namespace: "nimbus"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "gateway"
+  template:
+    metadata:
+      labels:
+        app: "gateway"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: "gateway"
+          image: "nimbus/gateway:local"
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: "nimbus-config"
+          env:
+            - name: "DATABASE_URL"
+              valueFrom:
+                secretKeyRef:
+                  name: "nimbus-secrets"
+                  key: "DATABASE_URL"
+            - name: "JWT_SECRET"
+              valueFrom:
+                secretKeyRef:
+                  name: "nimbus-secrets"
+                  key: "JWT_SECRET"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          readinessProbe:
+            httpGet:
+              path: "/readyz"
+              port: 8080
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: "/healthz"
+              port: 8080
+            periodSeconds: 10
+            initialDelaySeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - "ALL"
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "scheduler"
+  namespace: "nimbus"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "scheduler"
+  template:
+    metadata:
+      labels:
+        app: "scheduler"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: "scheduler"
+          image: "nimbus/scheduler:local"
+          imagePullPolicy: "IfNotPresent"
+          envFrom:
+            - configMapRef:
+                name: "nimbus-config"
+          env:
+            - name: "DATABASE_URL"
+              valueFrom:
+                secretKeyRef:
+                  name: "nimbus-secrets"
+                  key: "DATABASE_URL"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - "ALL"
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "registry"
+  namespace: "nimbus"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "registry"
+  template:
+    metadata:
+      labels:
+        app: "registry"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: "registry"
+          image: "nimbus/registry:local"
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 9090
+          envFrom:
+            - configMapRef:
+                name: "nimbus-config"
+          env:
+            - name: "DATABASE_URL"
+              valueFrom:
+                secretKeyRef:
+                  name: "nimbus-secrets"
+                  key: "DATABASE_URL"
+            - name: "REGISTRY_TOKEN"
+              valueFrom:
+                secretKeyRef:
+                  name: "nimbus-secrets"
+                  key: "REGISTRY_TOKEN"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          readinessProbe:
+            tcpSocket:
+              port: 9090
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 9090
+            periodSeconds: 10
+            initialDelaySeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - "ALL"
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "worker"
+  namespace: "nimbus"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: "worker"
+  template:
+    metadata:
+      labels:
+        app: "worker"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 35
+      containers:
+        - name: "worker"
+          image: "nimbus/worker:local"
+          imagePullPolicy: "IfNotPresent"
+          envFrom:
+            - configMapRef:
+                name: "nimbus-config"
+          env:
+            - name: "DATABASE_URL"
+              valueFrom:
+                secretKeyRef:
+                  name: "nimbus-secrets"
+                  key: "DATABASE_URL"
+            - name: "REGISTRY_TOKEN"
+              valueFrom:
+                secretKeyRef:
+                  name: "nimbus-secrets"
+                  key: "REGISTRY_TOKEN"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "96Mi"
+            limits:
+              cpu: "1"
+              memory: "384Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - "ALL"
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "notification"
+  namespace: "nimbus"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "notification"
+  template:
+    metadata:
+      labels:
+        app: "notification"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: "notification"
+          image: "nimbus/notification:local"
+          imagePullPolicy: "IfNotPresent"
+          envFrom:
+            - configMapRef:
+                name: "nimbus-config"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - "ALL"
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "autoscaler"
+  namespace: "nimbus"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "autoscaler"
+  template:
+    metadata:
+      labels:
+        app: "autoscaler"
+    spec:
+      automountServiceAccountToken: true
+      serviceAccountName: "autoscaler"
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: "autoscaler"
+          image: "nimbus/autoscaler:local"
+          imagePullPolicy: "IfNotPresent"
+          envFrom:
+            - configMapRef:
+                name: "nimbus-config"
+          env:
+            - name: "SCALING_MODE"
+              value: "kubernetes"
+            - name: "K8S_NAMESPACE"
+              valueFrom:
+                fieldRef:
+                  fieldPath: "metadata.namespace"
+            - name: "DATABASE_URL"
+              valueFrom:
+                secretKeyRef:
+                  name: "nimbus-secrets"
+                  key: "DATABASE_URL"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - "ALL"
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "frontend"
+  namespace: "nimbus"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: "frontend"
+  template:
+    metadata:
+      labels:
+        app: "frontend"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: "frontend"
+          image: "nimbus/frontend:local"
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 3000
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          readinessProbe:
+            httpGet:
+              path: "/"
+              port: 3000
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: "/"
+              port: 3000
+            periodSeconds: 10
+            initialDelaySeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            capabilities:
+              drop:
+                - "ALL"
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "postgres"
+  namespace: "nimbus"
+spec:
+  replicas: 1
+  strategy:
+    type: "Recreate"
+  selector:
+    matchLabels:
+      app: "postgres"
+  template:
+    metadata:
+      labels:
+        app: "postgres"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        fsGroup: 70
+      containers:
+        - name: "postgres"
+          image: "postgres:16.11-alpine"
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 5432
+          env:
+            - name: "POSTGRES_DB"
+              value: "nimbus"
+            - name: "POSTGRES_USER"
+              value: "nimbus"
+            - name: "POSTGRES_PASSWORD"
+              valueFrom:
+                secretKeyRef:
+                  name: "nimbus-secrets"
+                  key: "POSTGRES_PASSWORD"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          readinessProbe:
+            exec:
+              command:
+                - "pg_isready"
+                - "-U"
+                - "nimbus"
+                - "-d"
+                - "nimbus"
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - "pg_isready"
+                - "-U"
+                - "nimbus"
+                - "-d"
+                - "nimbus"
+            periodSeconds: 10
+            initialDelaySeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: "postgres"
+              mountPath: "/var/lib/postgresql/data"
+      volumes:
+        - name: "postgres"
+          persistentVolumeClaim:
+            claimName: "postgres"
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "nats"
+  namespace: "nimbus"
+spec:
+  replicas: 1
+  strategy:
+    type: "Recreate"
+  selector:
+    matchLabels:
+      app: "nats"
+  template:
+    metadata:
+      labels:
+        app: "nats"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: "nats"
+          image: "nats:2.11.12-alpine"
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 4222
+          args:
+            - "-js"
+            - "-sd"
+            - "/data"
+            - "-m"
+            - "8222"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          readinessProbe:
+            tcpSocket:
+              port: 4222
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 4222
+            periodSeconds: 10
+            initialDelaySeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: "nats"
+              mountPath: "/data"
+      volumes:
+        - name: "nats"
+          persistentVolumeClaim:
+            claimName: "nats"
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "redis"
+  namespace: "nimbus"
+spec:
+  replicas: 1
+  strategy:
+    type: "Recreate"
+  selector:
+    matchLabels:
+      app: "redis"
+  template:
+    metadata:
+      labels:
+        app: "redis"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: "redis"
+          image: "redis:7.4.7-alpine"
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 6379
+          args:
+            - "redis-server"
+            - "--appendonly"
+            - "yes"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          readinessProbe:
+            tcpSocket:
+              port: 6379
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 6379
+            periodSeconds: 10
+            initialDelaySeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: "redis"
+              mountPath: "/data"
+      volumes:
+        - name: "redis"
+          persistentVolumeClaim:
+            claimName: "redis"
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "prometheus"
+  namespace: "nimbus"
+spec:
+  replicas: 1
+  strategy:
+    type: "Recreate"
+  selector:
+    matchLabels:
+      app: "prometheus"
+  template:
+    metadata:
+      labels:
+        app: "prometheus"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        fsGroup: 65534
+      containers:
+        - name: "prometheus"
+          image: "prom/prometheus:v3.8.1"
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 9090
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "384Mi"
+          readinessProbe:
+            httpGet:
+              path: "/-/ready"
+              port: 9090
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: "/-/healthy"
+              port: 9090
+            periodSeconds: 10
+            initialDelaySeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: "prometheus"
+              mountPath: "/prometheus"
+            - name: "prometheus-config"
+              mountPath: "/etc/prometheus"
+              readOnly: true
+      volumes:
+        - name: "prometheus"
+          persistentVolumeClaim:
+            claimName: "prometheus"
+        - name: "prometheus-config"
+          configMap:
+            name: "prometheus-config"
+---
+apiVersion: "apps/v1"
+kind: "Deployment"
+metadata:
+  name: "grafana"
+  namespace: "nimbus"
+spec:
+  replicas: 1
+  strategy:
+    type: "Recreate"
+  selector:
+    matchLabels:
+      app: "grafana"
+  template:
+    metadata:
+      labels:
+        app: "grafana"
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        fsGroup: 472
+      containers:
+        - name: "grafana"
+          image: "grafana/grafana:12.3.1"
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 3000
+          env:
+            - name: "GF_SECURITY_ADMIN_PASSWORD"
+              valueFrom:
+                secretKeyRef:
+                  name: "nimbus-secrets"
+                  key: "GF_SECURITY_ADMIN_PASSWORD"
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: "/api/health"
+              port: 3000
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: "/api/health"
+              port: 3000
+            periodSeconds: 10
+            initialDelaySeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: "grafana"
+              mountPath: "/var/lib/grafana"
+            - name: "grafana-datasources"
+              mountPath: "/etc/grafana/provisioning/datasources"
+              readOnly: true
+            - name: "grafana-providers"
+              mountPath: "/etc/grafana/provisioning/dashboards"
+              readOnly: true
+            - name: "grafana-dashboards"
+              mountPath: "/var/lib/grafana/dashboards"
+              readOnly: true
+      volumes:
+        - name: "grafana"
+          persistentVolumeClaim:
+            claimName: "grafana"
+        - name: "grafana-datasources"
+          configMap:
+            name: "grafana-datasources"
+        - name: "grafana-providers"
+          configMap:
+            name: "grafana-providers"
+        - name: "grafana-dashboards"
+          configMap:
+            name: "grafana-dashboards"
+---
+apiVersion: "networking.k8s.io/v1"
+kind: "Ingress"
+metadata:
+  name: "nimbus"
+  namespace: "nimbus"
+spec:
+  ingressClassName: "nginx"
+  rules:
+    - host: "nimbus.local"
+      http:
+        paths:
+          - path: "/api"
+            pathType: "Prefix"
+            backend:
+              service:
+                name: "gateway"
+                port:
+                  number: 8080
+          - path: "/ws"
+            pathType: "Prefix"
+            backend:
+              service:
+                name: "gateway"
+                port:
+                  number: 8080
+          - path: "/"
+            pathType: "Prefix"
+            backend:
+              service:
+                name: "frontend"
+                port:
+                  number: 3000

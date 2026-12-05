@@ -1,0 +1,19 @@
+syntax = "proto3";
+package nimbus.registry.v1;
+option go_package = "nimbus/api/proto;registryv1";
+
+service Registry {
+  rpc RegisterWorker(Registration) returns (Worker);
+  rpc DeregisterWorker(WorkerID) returns (Worker);
+  rpc SendHeartbeat(Heartbeat) returns (Worker);
+  rpc ReportTaskProgress(TaskProgress) returns (Worker);
+  rpc ReportTaskResult(TaskResult) returns (Worker);
+  rpc GetWorkerStatus(WorkerID) returns (Worker);
+  rpc DrainWorker(WorkerID) returns (Worker);
+}
+message WorkerID { string id = 1; }
+message Registration { string id = 1; int32 slots = 2; }
+message Heartbeat { string id = 1; int32 active = 2; double cpu = 3; double memory = 4; }
+message Worker { string id = 1; string status = 2; int32 slots = 3; int32 active = 4; }
+message TaskProgress { string id = 1; string attempt = 2; string worker = 3; int32 progress = 4; }
+message TaskResult { string id = 1; string attempt = 2; string worker = 3; bytes result = 4; string error = 5; }

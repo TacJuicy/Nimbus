@@ -1,0 +1,9 @@
+.git
+.toolchain
+frontend
+infrastructure
+docs
+benchmarks
+.env
+.env.*
+!.env.example

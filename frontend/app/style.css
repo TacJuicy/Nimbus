@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+:root { color-scheme: dark; background: #0a101b; color: #edf3fb; font: 15px/1.5 system-ui, sans-serif; }
+* { box-sizing: border-box; }
+button { cursor: pointer; border: 1px solid #34445b; border-radius: .45rem; padding: .4rem .72rem; }
+button:hover { background: #23334a; }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #65e4ca; outline-offset: 2px; }
+h1 { font-size: clamp(1.6rem, 4vw, 2.5rem); font-weight: 700; letter-spacing: -.035em; }
+h2 { font-weight: 650; font-size: 1rem; margin-bottom: .9rem; }
+.shell { display: grid; min-height: 100vh; grid-template-columns: 210px minmax(0,1fr); }
+.sidebar { padding: 1.6rem 1.1rem; border-right: 1px solid #243248; background: #0d1625; }
+.brand { font-size: 1.35rem; font-weight: 750; display: flex; align-items: center; gap: .55rem; margin-bottom: 2rem; }
+.brand span { color: #65e4ca; font-size: 1.8rem; }
+nav { display: grid; gap: .45rem; }
+nav button { border-color: transparent; text-align: left; color: #aab8ce; }
+nav button[aria-current] { background: #163333; color: #88f0da; border-color: #24504a; }
+.workspace { padding: clamp(1rem, 4vw, 3rem); width: 100%; max-width: 1600px; }
+header, .section-head, .banner { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+header { justify-content: space-between; margin-bottom: 1.4rem; }
+.connection { display: flex; align-items: center; gap: .5rem; color: #b5c3d7; }
+.connection i { width: .55rem; height: .55rem; border-radius: 50%; background: #e3b963; }
+.connection i[data-live=true] { background: #65e4ca; }
+.panel { background: #111b2b; border: 1px solid #27364d; border-radius: .8rem; padding: 1.15rem; margin-bottom: 1rem; min-width: 0; }
+.tiles, .charts { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 1rem; }
+.tiles .panel, .charts .panel { margin-bottom: 0; }
+.tile h2 { color: #aebdd1; font-size: .85rem; margin-bottom: .4rem; }
+.tile strong { font-size: 1.75rem; }
+.tile small { font-size: .75rem; color: #aebdd1; }
+.chart { width: 100%; height: 220px; min-width: 0; }
+.auth { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.auth-panel { width: min(100%, 420px); padding: 2rem; }
+.auth-panel h1 { margin-bottom: 1rem; }
+.auth-panel form { display: grid; gap: 1rem; }
+label { display: grid; gap: .35rem; color: #b9c7db; font-size: .875rem; }
+input, select, textarea { color: #eff5ff; background: #0a1321; border: 1px solid #34445b; border-radius: .45rem; padding: .55rem .7rem; min-width: 0; }
+textarea, .mono, pre { font-family: ui-monospace, monospace; }
+.primary { background: #65e4ca; color: #092222; border-color: #65e4ca; font-weight: 700; }
+.primary:hover { background: #91f1de; }
+.text-button { color: #79e6d0; border-color: transparent; padding: .1rem .25rem; text-align: left; }
+.task-form { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit,minmax(min(100%, 180px),1fr)); align-items: end; }
+.wide { grid-column: 1 / -1; }
+.filters { display: flex; gap: .65rem; flex-wrap: wrap; margin: .65rem 0; }
+.data-table { overflow: auto; }
+table { width: 100%; text-align: left; white-space: nowrap; }
+th, td { padding: .55rem .7rem; border-bottom: 1px solid #27364d; }
+th { color: #9fb0c8; font-size: .85rem; }
+.state { font-size: .75rem; color: #b7cbeb; }
+.state[data-state=COMPLETED] { color: #65e4ca; }
+.state[data-state=FAILED], .error { color: #ff9fa7; }
+.empty { color: #aab8ce; padding: .7rem 0; }
+pre { overflow: auto; max-height: 270px; padding: .75rem; background: #0a1321; font-size: .8rem; }
+details { margin-top: .75rem; }
+@media (max-width: 960px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) {
+ .shell { display: block; }
+ .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .sidebar { padding: .65rem 1rem; border-right: 0; border-bottom: 1px solid #27364d; }
+ .brand { margin-bottom: .4rem; }
+ nav { display: flex; overflow-x: auto; }
+ nav button { white-space: nowrap; }
+}

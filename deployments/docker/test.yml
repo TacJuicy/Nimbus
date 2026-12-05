@@ -1,0 +1,30 @@
+name: nimbus-test
+services:
+  postgres:
+    image: postgres:16.11-alpine
+    environment:
+      POSTGRES_USER: nimbus
+      POSTGRES_PASSWORD: test-only
+    ports: ['127.0.0.1:55433:5432']
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U nimbus -d postgres]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  nats:
+    image: nats:2.11.12-alpine
+    command: [-js, -m, '8222']
+    ports: ['127.0.0.1:54222:4222']
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://localhost:8222/healthz?js-enabled-only=true']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7.4.7-alpine
+    ports: ['127.0.0.1:56379:6379']
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 3s
+      retries: 20

@@ -1,0 +1,180 @@
+name: nimbus
+x-backend: &backend
+  restart: unless-stopped
+  networks: [internal]
+x-config: &config
+  DATABASE_URL: postgres://nimbus:${POSTGRES_PASSWORD:-nimbus-local-postgres}@postgres:5432/nimbus?sslmode=disable
+  NATS_URL: nats://nats:4222
+  WORKER_TTL_SECONDS: ${WORKER_TTL_SECONDS:-15}
+  ACK_WAIT_SECONDS: ${ACK_WAIT_SECONDS:-30}
+  MIN_WORKERS: ${MIN_WORKERS:-1}
+  MAX_WORKERS: ${MAX_WORKERS:-6}
+  TARGET_BACKLOG: ${TARGET_BACKLOG:-8}
+  HIGH_CPU_PERCENT: ${HIGH_CPU_PERCENT:-80}
+  SCALING_COOLDOWN_SECONDS: ${SCALING_COOLDOWN_SECONDS:-30}
+services:
+  postgres:
+    <<: *backend
+    image: postgres:16.11-alpine
+    environment:
+      POSTGRES_USER: nimbus
+      POSTGRES_DB: nimbus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nimbus-local-postgres}
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U nimbus -d nimbus']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  redis:
+    <<: *backend
+    image: redis:7.4.7-alpine
+    command: [redis-server, --appendonly, 'yes']
+    volumes: [redis:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  nats:
+    <<: *backend
+    image: nats:2.11.12-alpine
+    command: [-js, -sd, /data, -m, '8222']
+    volumes: [nats:/data]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://localhost:8222/healthz?js-enabled-only=true']
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  gateway:
+    <<: *backend
+    build:
+      context: .
+      dockerfile: deployments/docker/backend.Dockerfile
+      args: { SERVICE: gateway }
+    environment:
+      <<: *config
+      JWT_SECRET: ${JWT_SECRET:-nimbus-demo-jwt-replace-this-value}
+      REDIS_URL: redis://redis:6379
+      API_RATE_PER_MINUTE: ${API_RATE_PER_MINUTE:-600}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      SECURE_COOKIES: ${SECURE_COOKIES:-false}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      nats: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://localhost:8080/readyz]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    ports: ['${NIMBUS_BIND:-127.0.0.1}:8080:8080']
+  scheduler:
+    <<: *backend
+    build:
+      context: .
+      dockerfile: deployments/docker/backend.Dockerfile
+      args: { SERVICE: scheduler }
+    environment:
+      <<: *config
+      PRIORITY_AGING_SECONDS: ${PRIORITY_AGING_SECONDS:-30}
+      SCHEDULING_POLICY: ${SCHEDULING_POLICY:-priority}
+    depends_on:
+      postgres: { condition: service_healthy }
+      nats: { condition: service_healthy }
+  registry:
+    <<: *backend
+    build:
+      context: .
+      dockerfile: deployments/docker/backend.Dockerfile
+      args: { SERVICE: registry }
+    environment:
+      <<: *config
+      REGISTRY_TOKEN: ${REGISTRY_TOKEN:-nimbus-demo-registry-replace-this-value}
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: [CMD-SHELL, 'nc -z localhost 9090']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  worker:
+    <<: *backend
+    build:
+      context: .
+      dockerfile: deployments/docker/backend.Dockerfile
+      args: { SERVICE: worker }
+    environment:
+      <<: *config
+      REGISTRY_TOKEN: ${REGISTRY_TOKEN:-nimbus-demo-registry-replace-this-value}
+      REGISTRY_ADDR: registry:9090
+      WORKER_SLOTS: ${WORKER_SLOTS:-4}
+      HEARTBEAT_SECONDS: ${HEARTBEAT_SECONDS:-3}
+      LEASE_SECONDS: ${LEASE_SECONDS:-12}
+    depends_on:
+      registry: { condition: service_healthy }
+      nats: { condition: service_healthy }
+    deploy:
+      replicas: ${WORKER_REPLICAS:-2}
+    stop_grace_period: 35s
+    cpus: 1
+    mem_limit: 384m
+  autoscaler:
+    <<: *backend
+    build:
+      context: .
+      dockerfile: deployments/docker/backend.Dockerfile
+      args: { SERVICE: autoscaler }
+    environment:
+      <<: *config
+      SCALING_MODE: 'off'
+    depends_on:
+      postgres: { condition: service_healthy }
+  notification:
+    <<: *backend
+    build:
+      context: .
+      dockerfile: deployments/docker/backend.Dockerfile
+      args: { SERVICE: notification }
+    environment:
+      NATS_URL: nats://nats:4222
+      ACK_WAIT_SECONDS: ${ACK_WAIT_SECONDS:-30}
+    depends_on:
+      nats: { condition: service_healthy }
+  frontend:
+    <<: *backend
+    build: ./frontend
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:3000/]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  edge:
+    <<: *backend
+    image: nginx:1.28.1-alpine
+    volumes: ['./deployments/docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro']
+    ports: ['${NIMBUS_BIND:-127.0.0.1}:3000:80']
+    depends_on:
+      gateway: { condition: service_healthy }
+      frontend: { condition: service_healthy }
+  prometheus:
+    <<: *backend
+    image: prom/prometheus:v3.8.1
+    volumes: ['./deployments/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro', 'prometheus:/prometheus']
+    ports: ['${NIMBUS_BIND:-127.0.0.1}:9091:9090']
+  grafana:
+    <<: *backend
+    image: grafana/grafana:12.3.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-nimbus-local-grafana}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    volumes: ['./deployments/grafana/provisioning:/etc/grafana/provisioning:ro', './deployments/grafana/dashboards:/var/lib/grafana/dashboards:ro', 'grafana:/var/lib/grafana']
+    ports: ['${NIMBUS_BIND:-127.0.0.1}:3001:3000']
+networks:
+  internal: {}
+volumes:
+  postgres: {}
+  redis: {}
+  nats: {}
+  prometheus: {}
+  grafana: {}

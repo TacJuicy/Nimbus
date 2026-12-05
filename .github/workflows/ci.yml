@@ -1,0 +1,83 @@
+name: Nimbus CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+env:
+  GO_PACKAGES: ./api/... ./cmd/... ./internal/... ./migrations/... ./benchmarks/... ./tests/...
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Formatting
+        run: |
+          changed=$(gofmt -l api cmd internal migrations benchmarks tests)
+          test -z "$changed" || { printf '%s\n' "$changed"; exit 1; }
+      - run: go vet $GO_PACKAGES
+      - name: Static analysis
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 $GO_PACKAGES
+      - run: go test -race $GO_PACKAGES
+      - name: Integration with PostgreSQL, Redis and JetStream
+        run: make integration
+      - name: Go dependency vulnerability scan
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 $GO_PACKAGES
+      - name: Clean up test containers
+        if: always()
+        run: docker compose -f deployments/docker/test.yml down -v
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint -- --max-warnings=0
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+  images:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [gateway, scheduler, registry, worker, autoscaler, notification, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build service image
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          if [ "$SERVICE" = frontend ]; then
+            docker build -t "nimbus/$SERVICE:ci" frontend
+          else
+            docker build -f deployments/docker/backend.Dockerfile --build-arg "SERVICE=$SERVICE" -t "nimbus/$SERVICE:ci" .
+          fi
+      - name: Scan service image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: nimbus/${{ matrix.service }}:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: 1
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: kubectl kustomize deployments/kubernetes > /tmp/nimbus-resources.yml
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.5
+      - run: terraform -chdir=infrastructure/terraform fmt -check
+      - run: terraform -chdir=infrastructure/terraform init -backend=false
+      - run: terraform -chdir=infrastructure/terraform validate

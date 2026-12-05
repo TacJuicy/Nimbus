@@ -1,0 +1,205 @@
+{
+  "title": "Nimbus operations",
+  "uid": "nimbus-ops",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Task throughput",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "nimbus-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "rate(nimbus_tasks_submitted_total[5m])",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(nimbus_tasks_completed_total[5m])",
+          "refId": "B"
+        },
+        {
+          "expr": "rate(nimbus_tasks_failed_total[5m])",
+          "refId": "C"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Queue and backlog",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "nimbus-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "nimbus_queue_depth",
+          "refId": "A"
+        },
+        {
+          "expr": "nimbus_pending_tasks",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Task duration",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "nimbus-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "nimbus_task_execution_average_seconds",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Workers and slot use",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "nimbus-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "nimbus_active_workers",
+          "refId": "A"
+        },
+        {
+          "expr": "100 * nimbus_worker_utilization_ratio",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Worker CPU and memory",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "nimbus-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "nimbus_worker_cpu_percent",
+          "refId": "A"
+        },
+        {
+          "expr": "nimbus_worker_memory_percent",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Scaling and retries",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "nimbus-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "increase(nimbus_scaling_events_total[15m])",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(nimbus_task_retries_total[5m])",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Gateway latency P95",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "nimbus-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(nimbus_http_request_duration_seconds_bucket[5m])))",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Gateway requests by status",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "nimbus-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (status) (rate(nimbus_http_requests_total[5m]))",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

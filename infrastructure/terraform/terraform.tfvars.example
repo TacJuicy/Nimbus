@@ -1,0 +1,5 @@
+region         = "us-east-1"
+instance_type  = "t3.medium"
+disk_gib       = 24
+agent_count    = 0
+private_agents = false
